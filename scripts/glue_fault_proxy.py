@@ -1,4 +1,4 @@
-"""Forwards Glue requests to moto, except GetTables on a fault_* database, which fails with that fault's Glue error."""
+"""Forwards Glue requests to moto, except the calls on a fault_* database that FAULTS lists, which fail with that Glue error."""
 
 import argparse
 import http.client
@@ -6,19 +6,27 @@ import json
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-FAULTS = {"fault_access_denied": "AccessDeniedException", "fault_invalid_input": "InvalidInputException"}
+# database name prefix -> (Glue call, error); GetDatabase on fault_not_found_* looks like a lookup made before another
+# statement created the database
+FAULTS = {
+    "fault_access_denied": ("AWSGlue.GetTables", "AccessDeniedException"),
+    "fault_invalid_input": ("AWSGlue.GetTables", "InvalidInputException"),
+    "fault_not_found": ("AWSGlue.GetDatabase", "EntityNotFoundException"),
+}
 NOT_FORWARDED = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "content-length",
                  "server", "date"}
 
 
 def injected_error(target, body):
-    if target != "AWSGlue.GetTables":
+    if target not in {call for call, _ in FAULTS.values()}:
         return None
     try:
-        database = json.loads(body or b"{}").get("DatabaseName", "")
+        request = json.loads(body or b"{}")
     except ValueError:
         return None
-    return next((error for prefix, error in FAULTS.items() if database.startswith(prefix)), None)
+    database = request.get("DatabaseName", request.get("Name", ""))
+    return next((error for prefix, (call, error) in FAULTS.items() if call == target and database.startswith(prefix)),
+                None)
 
 
 class Handler(BaseHTTPRequestHandler):

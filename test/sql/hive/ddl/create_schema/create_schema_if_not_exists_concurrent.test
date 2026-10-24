@@ -1,0 +1,54 @@
+# name: test/sql/hive/ddl/create_schema/create_schema_if_not_exists_concurrent.test
+# description: CREATE SCHEMA IF NOT EXISTS of the same new database from many connections at once succeeds on all of them
+# group: [create_schema]
+
+require httpfs
+
+require glue
+
+require-env GLUE_CATALOG_ID
+
+statement ok
+attach '{GLUE_CATALOG_ID}' as my_datalake (
+    TYPE glue,
+    ENDPOINT '{GLUE_ENDPOINT}',
+    DEFAULT_LOCATION '{DEFAULT_S3_LOCATION}/{TEST_DIR}'
+);
+
+loop i 0 5
+
+statement ok
+DROP SCHEMA IF EXISTS my_datalake.create_schema_race_{i} CASCADE;
+
+endloop
+
+# each connection looks the database up, finds none, and asks Glue to create it: all but one get Glue's
+# AlreadyExistsException, which IF NOT EXISTS must ignore
+concurrentloop threadid 0 8
+
+loop i 0 5
+
+statement ok
+CREATE SCHEMA IF NOT EXISTS my_datalake.create_schema_race_{i};
+
+endloop
+
+endloop
+
+loop i 0 5
+
+query I
+SELECT count(*) FROM duckdb_schemas() WHERE database_name = 'my_datalake' AND schema_name = 'create_schema_race_{i}'
+----
+1
+
+# without IF NOT EXISTS, a database that exists is still an error
+statement error
+CREATE SCHEMA my_datalake.create_schema_race_{i};
+----
+already exists
+
+statement ok
+DROP SCHEMA my_datalake.create_schema_race_{i} CASCADE;
+
+endloop

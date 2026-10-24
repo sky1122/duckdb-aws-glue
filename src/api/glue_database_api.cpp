@@ -59,7 +59,7 @@ bool GlueAPI::GetDatabase(ClientContext &context, GlueCatalog &catalog, const st
 	return true;
 }
 
-void GlueAPI::CreateDatabase(ClientContext &context, GlueCatalog &catalog, const GlueDatabaseInfo &database) {
+bool GlueAPI::CreateDatabase(ClientContext &context, GlueCatalog &catalog, const GlueDatabaseInfo &database) {
 	GlueTransactionCache::InvalidateOnExit invalidate(context, catalog);
 	CheckWritable(catalog, "CreateDatabase");
 	GlueHttpClientContextScope http_scope(context);
@@ -81,10 +81,11 @@ void GlueAPI::CreateDatabase(ClientContext &context, GlueCatalog &catalog, const
 	auto outcome = client->CreateDatabase(request);
 	if (!outcome.IsSuccess()) {
 		if (IsAlreadyExists(outcome)) {
-			throw CatalogException("Glue database with name \"%s\" already exists", database.name);
+			return false;
 		}
 		ThrowGlueError(outcome, StringUtil::Format("CreateDatabase '%s'", database.name));
 	}
+	return true;
 }
 
 void GlueAPI::UpdateDatabase(ClientContext &context, GlueCatalog &catalog, const GlueDatabaseInfo &database) {

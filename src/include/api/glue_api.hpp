@@ -52,8 +52,8 @@ public:
 	static bool GetTable(ClientContext &context, GlueCatalog &catalog, const string &database_name,
 	                     const string &table_name, GlueTableInfo &result, string *raw_json = nullptr);
 
-	//! Create a database, throws a CatalogException if it already exists
-	static void CreateDatabase(ClientContext &context, GlueCatalog &catalog, const GlueDatabaseInfo &database);
+	//! Create a database, returns false (and creates nothing) if a database with that name already exists
+	static bool CreateDatabase(ClientContext &context, GlueCatalog &catalog, const GlueDatabaseInfo &database);
 	//! Replace the description, location and parameters of a database, keeping everything else of its Glue definition
 	static void UpdateDatabase(ClientContext &context, GlueCatalog &catalog, const GlueDatabaseInfo &database);
 	//! Delete a database (and all of its tables), throws a CatalogException if it does not exist

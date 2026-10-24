@@ -125,7 +125,14 @@ optional_ptr<CatalogEntry> GlueCatalog::CreateSchema(CatalogTransaction transact
 	for (auto &option : GlueSchemaEntry::EvaluateOptions(context, info.options, "CREATE SCHEMA")) {
 		SetDatabaseOption(database, option.first, option.second);
 	}
-	GlueAPI::CreateDatabase(context, *this, database);
+	if (!GlueAPI::CreateDatabase(context, *this, database)) {
+		// another statement created the database after the lookup above
+		if (info.on_conflict == OnCreateConflict::IGNORE_ON_CONFLICT) {
+			return nullptr;
+		}
+		throw CatalogException("Schema with name \"%s\" already exists in Glue catalog \"%s\"", schema_name,
+		                       GetName().GetIdentifierName());
+	}
 
 	// re-fetch so the cached entry reflects what Glue stored
 	GlueDatabaseInfo created;

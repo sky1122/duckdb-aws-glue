@@ -1,0 +1,41 @@
+# name: test/sql/hive/ddl/create_schema/create_schema_if_not_exists_created_meanwhile.test
+# description: CREATE SCHEMA IF NOT EXISTS succeeds when the database is created between its lookup and its CreateDatabase call
+# group: [create_schema]
+
+require httpfs
+
+require glue
+
+require-env GLUE_CATALOG_ID
+
+require-env GLUE_FAULT_ENDPOINT
+
+statement ok
+attach '{GLUE_CATALOG_ID}' as my_datalake (
+    TYPE glue,
+    ENDPOINT '{GLUE_ENDPOINT}',
+    DEFAULT_LOCATION '{DEFAULT_S3_LOCATION}/{TEST_DIR}'
+);
+
+statement ok
+CREATE SCHEMA IF NOT EXISTS my_datalake.fault_not_found_csine;
+
+# the fault endpoint answers GetDatabase on fault_not_found_* with EntityNotFoundException, so the lookup misses the
+# database and CreateDatabase gets AlreadyExistsException
+statement ok
+attach '{GLUE_CATALOG_ID}' as stale_dl (
+    TYPE glue,
+    ENDPOINT '{GLUE_FAULT_ENDPOINT}',
+    DEFAULT_LOCATION '{DEFAULT_S3_LOCATION}/{TEST_DIR}'
+);
+
+statement ok
+CREATE SCHEMA IF NOT EXISTS stale_dl.fault_not_found_csine;
+
+statement error
+CREATE SCHEMA stale_dl.fault_not_found_csine;
+----
+<REGEX>:.*Schema with name "fault_not_found_csine" already exists in Glue catalog "stale_dl".*
+
+statement ok
+DROP SCHEMA my_datalake.fault_not_found_csine CASCADE;
